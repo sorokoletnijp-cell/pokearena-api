@@ -32,16 +32,30 @@ pokearena-api/
       └─ typeMask.js
 ```
 
-## Запуск
+## Запуск на другом компьютере
+
+Нужны Git for Windows, Node.js LTS и PostgreSQL (при установке запомните пароль
+пользователя `postgres`).
 
 ```bash
-createdb -U postgres pokearena
-psql -U postgres -d pokearena -f sql/001_init.sql
+git clone https://github.com/sorokoletnijp-cell/pokearena-api.git
+cd pokearena-api
 
-cp .env.example .env      # подставьте свой DATABASE_URL
+# В Git Bash утилиты PostgreSQL обычно не в PATH — добавьте папку bin своей версии:
+export PATH="/c/Program Files/PostgreSQL/19/bin:$PATH"
+
+createdb -U postgres -h localhost pokearena
+psql -U postgres -h localhost -d pokearena -f sql/001_init.sql
+
+cp .env.example .env
+# В .env укажите свой пароль:
+# DATABASE_URL=postgresql://postgres:ВАШ_ПАРОЛЬ@localhost:5432/pokearena
+
 npm install
 npm start                 # PokéArena API слушает http://localhost:3000
 ```
+
+Сервер занимает окно терминала; запросы отправляйте из второго окна Git Bash.
 
 ## Запрос
 
@@ -116,4 +130,12 @@ curl -s -X POST http://localhost:3000/api/v1/type-mask/invert \
   -H "Content-Type: application/json" \
   -H "X-User-Id: 11111111-1111-4111-8111-111111111101" \
   -d '{"mask":""}'
+```
+
+Проверить журнал в базе:
+
+```bash
+export PATH="/c/Program Files/PostgreSQL/19/bin:$PATH"
+psql -U postgres -h localhost -d pokearena \
+  -c "SELECT source_mask, inverted_mask, decimal_value FROM mask_conversions;"
 ```
