@@ -11,8 +11,8 @@ Endpoint принимает строку из нулей и единиц, инв
 
 ## Стек
 
-- Node.js 20 + Express 4
-- PostgreSQL 16
+- Node.js 18+ (проверено на 26.14.0) + Express 4
+- PostgreSQL 16+ (проверено на 19.0)
 - Git Bash, Visual Studio Code
 
 ## Структура
