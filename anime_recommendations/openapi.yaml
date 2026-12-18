@@ -1,0 +1,3717 @@
+openapi: 3.1.0
+info:
+  title: Сервис рекомендаций аниме
+  description: '
+
+    Учебный серверный сервис рекомендаций аниме (лабораторная работа №4 по ТРПО).
+
+
+    **Протокол и формат.** HTTP, JSON в кодировке UTF-8, базовый путь `/api/v1`.
+
+    Успешный ответ имеет вид `{"data": ...}`, ошибка —
+
+    `{"error": {"code", "message", "details"}}`.
+
+
+    **Аутентификация.** После `POST /api/v1/auth/login` идентификатор записи
+
+    передаётся в заголовке `X-User-Id`. Флаг `is_logged_in` хранится в БД;
+
+    выход снимает его. Заголовок обязателен для защищённых методов и необязателен
+
+    для публичных (в карточке аниме он нужен для `myRating`, в списке комментариев —
+
+    для `isOwn`).
+
+
+    **Роли.** Гость (без заголовка), USER, OPERATOR, ADMIN. Проверка прав выполнена
+
+    `AccessControlMiddleware`; ограничение частоты — `RateLimitMiddleware`
+
+    (по умолчанию 60 запросов за 60 секунд, ответ 429 с `Retry-After`).
+
+
+    **Общие ошибки.** 400 `VALIDATION_ERROR`/`INVALID_JSON`, 404 `ROUTE_NOT_FOUND`,
+
+    405 `METHOD_NOT_ALLOWED`, 413 `PAYLOAD_TOO_LARGE` (тело больше 1 МБ),
+
+    415 `UNSUPPORTED_MEDIA_TYPE`, 429 `TOO_MANY_REQUESTS`, 500 `INTERNAL_ERROR`,
+
+    503 `DATABASE_UNAVAILABLE`. Полный реестр кодов приведён в отчёте и в ТЗ.
+
+    '
+  version: 1.0.0
+paths:
+  /api/v1/auth/register:
+    post:
+      tags:
+      - Авторизация
+      summary: Регистрация Пользователя
+      description: 'Создаёт учётную запись с ролью USER и неподтверждённым email. Само письмо не отправляется: клиент показывает
+        необходимость подтверждения.'
+      operationId: register_api_v1_auth_register_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_RegisterData_'
+        '409':
+          description: EMAIL_ALREADY_EXISTS или NICKNAME_ALREADY_EXISTS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'ALREADY_AUTHENTICATED: действие доступно только гостю'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/auth/confirm-email:
+    post:
+      tags:
+      - Авторизация
+      summary: Подтверждение email
+      description: Переводит email_confirmed в true для существующей учётной записи.
+      operationId: confirm_email_api_v1_auth_confirm_email_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmEmailRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_ConfirmEmailData_'
+        '404':
+          description: ACCOUNT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: EMAIL_ALREADY_CONFIRMED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'ALREADY_AUTHENTICATED: действие доступно только гостю'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Авторизация
+      summary: Вход в учётную запись
+      description: Проверяет email и пароль, устанавливает is_logged_in = true и возвращает id, который далее передаётся в
+        заголовке X-User-Id. Неподтверждённый email не пускает в систему.
+      operationId: login_api_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_LoginData_'
+        '403':
+          description: EMAIL_NOT_CONFIRMED или ALREADY_AUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: INVALID_CREDENTIALS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/auth/password-reset:
+    post:
+      tags:
+      - Авторизация
+      summary: Восстановление пароля
+      description: Одним запросом задаёт новый пароль. Доступно только для подтверждённой учётной записи; после смены флаг
+        is_logged_in сбрасывается.
+      operationId: password_reset_api_v1_auth_password_reset_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_PasswordResetData_'
+        '403':
+          description: EMAIL_NOT_CONFIRMED или ALREADY_AUTHENTICATED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: ACCOUNT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Авторизация
+      summary: Выход из учётной записи
+      description: Снимает флаг is_logged_in у учётной записи из X-User-Id. Тело запроса отсутствует.
+      operationId: logout_api_v1_auth_logout_post
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_LogoutData_'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/account:
+    get:
+      tags:
+      - Учётная запись
+      summary: Получение данных своей учётной записи
+      description: Возвращает профиль авторизованной записи без хэша пароля.
+      operationId: get_account_api_v1_account_get
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_ProfileData_'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    patch:
+      tags:
+      - Учётная запись
+      summary: Редактирование своей учётной записи
+      description: Позволяет изменить только nickname и/или fullName. Попытка передать role, email или password даёт 400 UNSUPPORTED_FIELD.
+      operationId: update_account_api_v1_account_patch
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_ProfileData_'
+        '400':
+          description: VALIDATION_ERROR, UNSUPPORTED_FIELD
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: NICKNAME_ALREADY_EXISTS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/dictionaries:
+    get:
+      tags:
+      - Справочники
+      summary: Справочники каталога
+      description: Возвращает жанры, типы аниме, сезоны, статусы выхода и возрастные рейтинги. Доступно всем ролям, включая
+        Гостя.
+      operationId: dictionaries_api_v1_dictionaries_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_DictionariesData_'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/anime:
+    get:
+      tags:
+      - Аниме
+      summary: Список аниме с поиском, фильтрацией и сортировкой
+      description: Доступно всем ролям. Поддерживает поиск по оригинальному и локализованному названию, фильтры, повторяемый
+        genres (логическое И) и сортировку. В элементы списка не входят myRating и commentsCount.
+      operationId: list_anime_api_v1_anime_get
+      parameters:
+      - name: search
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 250
+          - type: 'null'
+          description: Подстрока названия
+          title: Search
+        description: Подстрока названия
+      - name: genres
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: Коды жанров; можно повторять
+          title: Genres
+        description: Коды жанров; можно повторять
+      - name: studioId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Studioid
+      - name: animeType
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - TV
+            - MOVIE
+            - OVA
+            type: string
+          - type: 'null'
+          title: Animetype
+      - name: yearFrom
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 2100
+            minimum: 1960
+          - type: 'null'
+          title: Yearfrom
+      - name: yearTo
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 2100
+            minimum: 1960
+          - type: 'null'
+          title: Yearto
+      - name: season
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - WINTER
+            - SPRING
+            - SUMMER
+            - FALL
+            type: string
+          - type: 'null'
+          title: Season
+      - name: releaseStatus
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - ONGOING
+            - COMPLETED
+            type: string
+          - type: 'null'
+          title: Releasestatus
+      - name: ageRating
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - G
+            - PG
+            - PG_13
+            - R_17
+            - R_PLUS
+            type: string
+          - type: 'null'
+          title: Agerating
+      - name: director
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 150
+          - type: 'null'
+          title: Director
+      - name: sortBy
+        in: query
+        required: false
+        schema:
+          type: string
+          default: releaseYear_desc
+          title: Sortby
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_list_AnimeListData__'
+        '400':
+          description: VALIDATION_ERROR, INVALID_SORT_OPTION, INVALID_GENRE_CODE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    post:
+      tags:
+      - Аниме
+      summary: Создание аниме
+      description: Доступно Оператору и Администратору. Жанры проверяются по справочнику.
+      operationId: create_anime_api_v1_anime_post
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnimeCreateRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_AnimeDetailData_'
+        '400':
+          description: VALIDATION_ERROR, INVALID_GENRE_CODE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: STUDIO_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: NEXT_EPISODE_DATE_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/anime/{anime_id}:
+    get:
+      tags:
+      - Аниме
+      summary: Карточка аниме
+      description: Дополнительно содержит средний рейтинг, число оценок, myRating текущего пользователя (при переданном X-User-Id)
+        и commentsCount.
+      operationId: get_anime_api_v1_anime__anime_id__get
+      parameters:
+      - name: anime_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Anime Id
+      - name: X-User-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Необязательный UUID вошедшей записи. Нужен, чтобы получить myRating/isOwn; при отсутствии запрос обрабатывается
+            как гостевой.
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: Необязательный UUID вошедшей записи. Нужен, чтобы получить myRating/isOwn; при отсутствии запрос обрабатывается
+          как гостевой.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_AnimeDetailData_'
+        '404':
+          description: ANIME_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    patch:
+      tags:
+      - Аниме
+      summary: Редактирование аниме и статуса выхода
+      description: Доступно Оператору и Администратору. Передаются только изменяемые поля. Статус ONGOING требует дату следующей
+        серии, COMPLETED — null.
+      operationId: update_anime_api_v1_anime__anime_id__patch
+      parameters:
+      - name: anime_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Anime Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnimeUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_AnimeDetailData_'
+        '400':
+          description: VALIDATION_ERROR, INVALID_GENRE_CODE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: ANIME_NOT_FOUND, STUDIO_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: NEXT_EPISODE_DATE_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      tags:
+      - Аниме
+      summary: Удаление аниме
+      description: Доступно только Администратору. Оценки и комментарии удаляются каскадно.
+      operationId: delete_anime_api_v1_anime__anime_id__delete
+      parameters:
+      - name: anime_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Anime Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_DeletedData_'
+        '404':
+          description: ANIME_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/studios:
+    get:
+      tags:
+      - Студии
+      summary: Список студий с рейтингом
+      description: Рейтинг студии вычисляется как среднее всех оценок её аниме. Список отсортирован по убыванию рейтинга,
+        затем по названию.
+      operationId: list_studios_api_v1_studios_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_list_StudioListItem__'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    post:
+      tags:
+      - Студии
+      summary: Создание студии
+      description: Доступно Оператору и Администратору.
+      operationId: create_studio_api_v1_studios_post
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudioCreateRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_StudioCard_'
+        '409':
+          description: STUDIO_ALREADY_EXISTS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/studios/{studio_id}:
+    get:
+      tags:
+      - Студии
+      summary: Карточка студии
+      description: Возвращает студию, её рейтинг, количество тайтлов и animeIds её аниме.
+      operationId: get_studio_api_v1_studios__studio_id__get
+      parameters:
+      - name: studio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Studio Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_StudioCard_'
+        '404':
+          description: STUDIO_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    patch:
+      tags:
+      - Студии
+      summary: Редактирование студии
+      description: Доступно Оператору и Администратору. Изменяются только переданные поля.
+      operationId: update_studio_api_v1_studios__studio_id__patch
+      parameters:
+      - name: studio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Studio Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudioUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_StudioCard_'
+        '404':
+          description: STUDIO_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: STUDIO_ALREADY_EXISTS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      tags:
+      - Студии
+      summary: Удаление студии
+      description: Доступно только Администратору и только если у студии нет аниме.
+      operationId: delete_studio_api_v1_studios__studio_id__delete
+      parameters:
+      - name: studio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Studio Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_DeletedData_'
+        '404':
+          description: STUDIO_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: STUDIO_HAS_ANIME
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/anime/{anime_id}/rating:
+    put:
+      tags:
+      - Оценки
+      summary: Поставить или изменить оценку аниме
+      description: Доступно только Пользователю. Повторный вызов обновляет оценку по паре (anime_id, account_id). После сохранения
+        пересчитываются рейтинг аниме и студии.
+      operationId: put_rating_api_v1_anime__anime_id__rating_put
+      parameters:
+      - name: anime_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Anime Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RatingPutRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_RatingPutData_'
+        '400':
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: ANIME_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      tags:
+      - Оценки
+      summary: Удалить свою оценку аниме
+      description: Доступно только Пользователю. Если оценки нет — 404 RATING_NOT_FOUND. После удаления пересчитываются рейтинг
+        аниме и студии.
+      operationId: delete_rating_api_v1_anime__anime_id__rating_delete
+      parameters:
+      - name: anime_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Anime Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_RatingDeleteData_'
+        '404':
+          description: ANIME_NOT_FOUND или RATING_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/anime/{anime_id}/comments:
+    get:
+      tags:
+      - Комментарии
+      summary: Список комментариев к аниме
+      description: Доступно всем ролям. Сортировка createdAt_desc (по умолчанию) или createdAt_asc. Поле isOwn истинно, если
+        комментарий оставлен текущей учётной записью.
+      operationId: list_comments_api_v1_anime__anime_id__comments_get
+      parameters:
+      - name: anime_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Anime Id
+      - name: sortBy
+        in: query
+        required: false
+        schema:
+          type: string
+          default: createdAt_desc
+          title: Sortby
+      - name: X-User-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Необязательный UUID вошедшей записи. Нужен, чтобы получить myRating/isOwn; при отсутствии запрос обрабатывается
+            как гостевой.
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: Необязательный UUID вошедшей записи. Нужен, чтобы получить myRating/isOwn; при отсутствии запрос обрабатывается
+          как гостевой.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_list_CommentData__'
+        '404':
+          description: ANIME_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    post:
+      tags:
+      - Комментарии
+      summary: Создание комментария к аниме
+      description: Доступно только Пользователю. Длина текста — от 1 до 2000 символов.
+      operationId: create_comment_api_v1_anime__anime_id__comments_post
+      parameters:
+      - name: anime_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Anime Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentCreateRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_CommentData_'
+        '400':
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: ANIME_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/comments/{comment_id}:
+    patch:
+      tags:
+      - Комментарии
+      summary: Редактирование своего комментария
+      description: Доступно только Пользователю и только для собственного комментария.
+      operationId: update_comment_api_v1_comments__comment_id__patch
+      parameters:
+      - name: comment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Comment Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_CommentData_'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: COMMENT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      tags:
+      - Комментарии
+      summary: Удаление комментария
+      description: Пользователь удаляет только свой комментарий; Оператор и Администратор могут удалить любой комментарий
+        (модерация).
+      operationId: delete_comment_api_v1_comments__comment_id__delete
+      parameters:
+      - name: comment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Comment Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_CommentDeleteData_'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: COMMENT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/users:
+    get:
+      tags:
+      - Учётные записи
+      summary: Список учётных записей
+      description: Оператор видит только Пользователей (role=USER) и не может запросить OPERATOR. Администратор видит Пользователей
+        и Операторов; role=ADMIN недопустим.
+      operationId: list_users_api_v1_users_get
+      parameters:
+      - name: role
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: USER или OPERATOR
+          title: Role
+        description: USER или OPERATOR
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_list_AccountData__'
+        '400':
+          description: INVALID_ROLE_FILTER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN (Оператор запрашивает OPERATOR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/users/{user_id}:
+    get:
+      tags:
+      - Учётные записи
+      summary: Одна учётная запись
+      description: Оператор — только Пользователь; Администратор — Пользователь или Оператор.
+      operationId: get_user_api_v1_users__user_id__get
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_AccountData_'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: ACCOUNT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    patch:
+      tags:
+      - Учётные записи
+      summary: Редактирование учётной записи
+      description: Изменяются только nickname и fullName. Оператор — только для Пользователей, Администратор — для Пользователей
+        и Операторов. role/email/password недоступны.
+      operationId: update_user_api_v1_users__user_id__patch
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_AccountData_'
+        '400':
+          description: VALIDATION_ERROR, UNSUPPORTED_FIELD
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: ACCOUNT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: NICKNAME_ALREADY_EXISTS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/operators:
+    post:
+      tags:
+      - Учётные записи
+      summary: Создание Оператора
+      description: Доступно только Администратору. Email Оператора считается подтверждённым.
+      operationId: create_operator_api_v1_operators_post
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOperatorRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_AccountData_'
+        '409':
+          description: EMAIL_ALREADY_EXISTS или NICKNAME_ALREADY_EXISTS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Тело запроса больше 1 МБ (PAYLOAD_TOO_LARGE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Отсутствует или неверен Content-Type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/operators/{operator_id}:
+    delete:
+      tags:
+      - Учётные записи
+      summary: Удаление Оператора
+      description: Доступно только Администратору и только для учётной записи с ролью OPERATOR.
+      operationId: delete_operator_api_v1_operators__operator_id__delete
+      parameters:
+      - name: operator_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Operator Id
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+            403 FORBIDDEN.'
+          examples:
+          - 11111111-1111-4111-8111-111111111103
+          title: X-User-Id
+        description: 'UUID вошедшей учётной записи. Проверяется middleware доступа: 401 UNAUTHORIZED / SESSION_NOT_ACTIVE,
+          403 FORBIDDEN.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_DeletedData_'
+        '404':
+          description: ACCOUNT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: 'Требуется активная сессия: UNAUTHORIZED или SESSION_NOT_ACTIVE'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: 'FORBIDDEN: роль не имеет права на операцию'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+components:
+  schemas:
+    AccountData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          type: string
+          title: Email
+        nickname:
+          type: string
+          title: Nickname
+        fullName:
+          type: string
+          title: Fullname
+        role:
+          type: string
+          enum:
+          - USER
+          - OPERATOR
+          - ADMIN
+          title: Role
+        emailConfirmed:
+          type: boolean
+          title: Emailconfirmed
+        createdAt:
+          type: string
+          format: date-time
+          title: Createdat
+      type: object
+      required:
+      - id
+      - email
+      - nickname
+      - fullName
+      - role
+      - emailConfirmed
+      - createdAt
+      title: AccountData
+    AccountUpdateRequest:
+      properties:
+        nickname:
+          anyOf:
+          - type: string
+            maxLength: 50
+            minLength: 2
+            pattern: ^[A-Za-zА-Яа-яЁё0-9_]+$
+          - type: 'null'
+          title: Nickname
+          description: Новый никнейм
+        fullName:
+          anyOf:
+          - type: string
+            maxLength: 200
+            minLength: 1
+          - type: 'null'
+          title: Fullname
+          description: Новое ФИО
+      additionalProperties: true
+      type: object
+      title: AccountUpdateRequest
+      description: 'PATCH своего профиля. Лишние поля проверяются в обработчике:
+
+        role/email/password дают UNSUPPORTED_FIELD, остальные — VALIDATION_ERROR.'
+    AnimeCreateRequest:
+      properties:
+        studioId:
+          type: string
+          format: uuid
+          title: Studioid
+        originalTitle:
+          type: string
+          maxLength: 250
+          minLength: 1
+          title: Originaltitle
+        localizedTitle:
+          type: string
+          maxLength: 250
+          minLength: 1
+          title: Localizedtitle
+        posterUrl:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Posterurl
+        genres:
+          items:
+            type: string
+            maxLength: 32
+            minLength: 1
+          type: array
+          minItems: 1
+          title: Genres
+          description: Коды жанров, минимум один
+        animeType:
+          type: string
+          enum:
+          - TV
+          - MOVIE
+          - OVA
+          title: Animetype
+        releaseYear:
+          type: integer
+          maximum: 2100.0
+          minimum: 1960.0
+          title: Releaseyear
+        season:
+          type: string
+          enum:
+          - WINTER
+          - SPRING
+          - SUMMER
+          - FALL
+          title: Season
+        director:
+          type: string
+          maxLength: 150
+          minLength: 1
+          title: Director
+        episodesCount:
+          type: integer
+          minimum: 1.0
+          title: Episodescount
+        releaseStatus:
+          type: string
+          enum:
+          - ONGOING
+          - COMPLETED
+          title: Releasestatus
+        nextEpisodeDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Nextepisodedate
+        ageRating:
+          type: string
+          enum:
+          - G
+          - PG
+          - PG_13
+          - R_17
+          - R_PLUS
+          title: Agerating
+      additionalProperties: false
+      type: object
+      required:
+      - studioId
+      - originalTitle
+      - localizedTitle
+      - genres
+      - animeType
+      - releaseYear
+      - season
+      - director
+      - episodesCount
+      - releaseStatus
+      - ageRating
+      title: AnimeCreateRequest
+    AnimeDetailData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        originalTitle:
+          type: string
+          title: Originaltitle
+        localizedTitle:
+          type: string
+          title: Localizedtitle
+        posterUrl:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Posterurl
+        studioId:
+          type: string
+          format: uuid
+          title: Studioid
+        genres:
+          items:
+            type: string
+          type: array
+          title: Genres
+        animeType:
+          type: string
+          enum:
+          - TV
+          - MOVIE
+          - OVA
+          title: Animetype
+        releaseYear:
+          type: integer
+          title: Releaseyear
+        season:
+          type: string
+          enum:
+          - WINTER
+          - SPRING
+          - SUMMER
+          - FALL
+          title: Season
+        director:
+          type: string
+          title: Director
+        episodesCount:
+          type: integer
+          title: Episodescount
+        releaseStatus:
+          type: string
+          enum:
+          - ONGOING
+          - COMPLETED
+          title: Releasestatus
+        nextEpisodeDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Nextepisodedate
+        ageRating:
+          type: string
+          enum:
+          - G
+          - PG
+          - PG_13
+          - R_17
+          - R_PLUS
+          title: Agerating
+        ratingAverage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Ratingaverage
+        ratingCount:
+          type: integer
+          title: Ratingcount
+        myRating:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Myrating
+        commentsCount:
+          type: integer
+          title: Commentscount
+      type: object
+      required:
+      - id
+      - originalTitle
+      - localizedTitle
+      - posterUrl
+      - studioId
+      - genres
+      - animeType
+      - releaseYear
+      - season
+      - director
+      - episodesCount
+      - releaseStatus
+      - nextEpisodeDate
+      - ageRating
+      - ratingAverage
+      - ratingCount
+      - myRating
+      - commentsCount
+      title: AnimeDetailData
+    AnimeListData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        originalTitle:
+          type: string
+          title: Originaltitle
+        localizedTitle:
+          type: string
+          title: Localizedtitle
+        posterUrl:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Posterurl
+        studioId:
+          type: string
+          format: uuid
+          title: Studioid
+        genres:
+          items:
+            type: string
+          type: array
+          title: Genres
+        animeType:
+          type: string
+          enum:
+          - TV
+          - MOVIE
+          - OVA
+          title: Animetype
+        releaseYear:
+          type: integer
+          title: Releaseyear
+        season:
+          type: string
+          enum:
+          - WINTER
+          - SPRING
+          - SUMMER
+          - FALL
+          title: Season
+        director:
+          type: string
+          title: Director
+        episodesCount:
+          type: integer
+          title: Episodescount
+        releaseStatus:
+          type: string
+          enum:
+          - ONGOING
+          - COMPLETED
+          title: Releasestatus
+        nextEpisodeDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Nextepisodedate
+        ageRating:
+          type: string
+          enum:
+          - G
+          - PG
+          - PG_13
+          - R_17
+          - R_PLUS
+          title: Agerating
+        ratingAverage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Ratingaverage
+        ratingCount:
+          type: integer
+          title: Ratingcount
+      type: object
+      required:
+      - id
+      - originalTitle
+      - localizedTitle
+      - posterUrl
+      - studioId
+      - genres
+      - animeType
+      - releaseYear
+      - season
+      - director
+      - episodesCount
+      - releaseStatus
+      - nextEpisodeDate
+      - ageRating
+      - ratingAverage
+      - ratingCount
+      title: AnimeListData
+    AnimeUpdateRequest:
+      properties:
+        studioId:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Studioid
+        originalTitle:
+          anyOf:
+          - type: string
+            maxLength: 250
+            minLength: 1
+          - type: 'null'
+          title: Originaltitle
+        localizedTitle:
+          anyOf:
+          - type: string
+            maxLength: 250
+            minLength: 1
+          - type: 'null'
+          title: Localizedtitle
+        posterUrl:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Posterurl
+        genres:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 32
+              minLength: 1
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Genres
+        animeType:
+          anyOf:
+          - type: string
+            enum:
+            - TV
+            - MOVIE
+            - OVA
+          - type: 'null'
+          title: Animetype
+        releaseYear:
+          anyOf:
+          - type: integer
+            maximum: 2100.0
+            minimum: 1960.0
+          - type: 'null'
+          title: Releaseyear
+        season:
+          anyOf:
+          - type: string
+            enum:
+            - WINTER
+            - SPRING
+            - SUMMER
+            - FALL
+          - type: 'null'
+          title: Season
+        director:
+          anyOf:
+          - type: string
+            maxLength: 150
+            minLength: 1
+          - type: 'null'
+          title: Director
+        episodesCount:
+          anyOf:
+          - type: integer
+            minimum: 1.0
+          - type: 'null'
+          title: Episodescount
+        releaseStatus:
+          anyOf:
+          - type: string
+            enum:
+            - ONGOING
+            - COMPLETED
+          - type: 'null'
+          title: Releasestatus
+        nextEpisodeDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Nextepisodedate
+        ageRating:
+          anyOf:
+          - type: string
+            enum:
+            - G
+            - PG
+            - PG_13
+            - R_17
+            - R_PLUS
+          - type: 'null'
+          title: Agerating
+      additionalProperties: false
+      type: object
+      title: AnimeUpdateRequest
+    CommentCreateRequest:
+      properties:
+        body:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Body
+      additionalProperties: false
+      type: object
+      required:
+      - body
+      title: CommentCreateRequest
+    CommentData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        animeId:
+          type: string
+          format: uuid
+          title: Animeid
+        accountId:
+          type: string
+          format: uuid
+          title: Accountid
+        nickname:
+          type: string
+          title: Nickname
+        body:
+          type: string
+          title: Body
+        createdAt:
+          type: string
+          format: date-time
+          title: Createdat
+        updatedAt:
+          type: string
+          format: date-time
+          title: Updatedat
+        isOwn:
+          type: boolean
+          title: Isown
+      type: object
+      required:
+      - id
+      - animeId
+      - accountId
+      - nickname
+      - body
+      - createdAt
+      - updatedAt
+      - isOwn
+      title: CommentData
+    CommentDeleteData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        deleted:
+          type: boolean
+          title: Deleted
+      type: object
+      required:
+      - id
+      - deleted
+      title: CommentDeleteData
+    CommentUpdateRequest:
+      properties:
+        body:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Body
+      additionalProperties: false
+      type: object
+      required:
+      - body
+      title: CommentUpdateRequest
+    ConfirmEmailData:
+      properties:
+        emailConfirmed:
+          type: boolean
+          title: Emailconfirmed
+      type: object
+      required:
+      - emailConfirmed
+      title: ConfirmEmailData
+    ConfirmEmailRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          format: email
+          title: Email
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      title: ConfirmEmailRequest
+    CreateOperatorRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          format: email
+          title: Email
+        password:
+          type: string
+          maxLength: 128
+          minLength: 8
+          title: Password
+        nickname:
+          type: string
+          maxLength: 50
+          minLength: 2
+          pattern: ^[A-Za-zА-Яа-яЁё0-9_]+$
+          title: Nickname
+        fullName:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Fullname
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      - nickname
+      - fullName
+      title: CreateOperatorRequest
+    DeletedData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        deleted:
+          type: boolean
+          title: Deleted
+      type: object
+      required:
+      - id
+      - deleted
+      title: DeletedData
+    DictionariesData:
+      properties:
+        genres:
+          items:
+            $ref: '#/components/schemas/GenreItem'
+          type: array
+          title: Genres
+        types:
+          items:
+            type: string
+            enum:
+            - TV
+            - MOVIE
+            - OVA
+          type: array
+          title: Types
+        seasons:
+          items:
+            type: string
+            enum:
+            - WINTER
+            - SPRING
+            - SUMMER
+            - FALL
+          type: array
+          title: Seasons
+        releaseStatuses:
+          items:
+            type: string
+            enum:
+            - ONGOING
+            - COMPLETED
+          type: array
+          title: Releasestatuses
+        ageRatings:
+          items:
+            type: string
+            enum:
+            - G
+            - PG
+            - PG_13
+            - R_17
+            - R_PLUS
+          type: array
+          title: Ageratings
+      type: object
+      required:
+      - genres
+      - types
+      - seasons
+      - releaseStatuses
+      - ageRatings
+      title: DictionariesData
+    Envelope_AccountData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountData'
+      type: object
+      required:
+      - data
+      title: Envelope[AccountData]
+    Envelope_AnimeDetailData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/AnimeDetailData'
+      type: object
+      required:
+      - data
+      title: Envelope[AnimeDetailData]
+    Envelope_CommentData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/CommentData'
+      type: object
+      required:
+      - data
+      title: Envelope[CommentData]
+    Envelope_CommentDeleteData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/CommentDeleteData'
+      type: object
+      required:
+      - data
+      title: Envelope[CommentDeleteData]
+    Envelope_ConfirmEmailData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/ConfirmEmailData'
+      type: object
+      required:
+      - data
+      title: Envelope[ConfirmEmailData]
+    Envelope_DeletedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/DeletedData'
+      type: object
+      required:
+      - data
+      title: Envelope[DeletedData]
+    Envelope_DictionariesData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/DictionariesData'
+      type: object
+      required:
+      - data
+      title: Envelope[DictionariesData]
+    Envelope_LoginData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/LoginData'
+      type: object
+      required:
+      - data
+      title: Envelope[LoginData]
+    Envelope_LogoutData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/LogoutData'
+      type: object
+      required:
+      - data
+      title: Envelope[LogoutData]
+    Envelope_PasswordResetData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/PasswordResetData'
+      type: object
+      required:
+      - data
+      title: Envelope[PasswordResetData]
+    Envelope_ProfileData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/ProfileData'
+      type: object
+      required:
+      - data
+      title: Envelope[ProfileData]
+    Envelope_RatingDeleteData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/RatingDeleteData'
+      type: object
+      required:
+      - data
+      title: Envelope[RatingDeleteData]
+    Envelope_RatingPutData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/RatingPutData'
+      type: object
+      required:
+      - data
+      title: Envelope[RatingPutData]
+    Envelope_RegisterData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/RegisterData'
+      type: object
+      required:
+      - data
+      title: Envelope[RegisterData]
+    Envelope_StudioCard_:
+      properties:
+        data:
+          $ref: '#/components/schemas/StudioCard'
+      type: object
+      required:
+      - data
+      title: Envelope[StudioCard]
+    Envelope_list_AccountData__:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/AccountData'
+          type: array
+          title: Data
+      type: object
+      required:
+      - data
+      title: Envelope[list[AccountData]]
+    Envelope_list_AnimeListData__:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/AnimeListData'
+          type: array
+          title: Data
+      type: object
+      required:
+      - data
+      title: Envelope[list[AnimeListData]]
+    Envelope_list_CommentData__:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/CommentData'
+          type: array
+          title: Data
+      type: object
+      required:
+      - data
+      title: Envelope[list[CommentData]]
+    Envelope_list_StudioListItem__:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/StudioListItem'
+          type: array
+          title: Data
+      type: object
+      required:
+      - data
+      title: Envelope[list[StudioListItem]]
+    ErrorBody:
+      properties:
+        code:
+          type: string
+          title: Code
+          description: Машиночитаемый код ошибки
+        message:
+          type: string
+          title: Message
+          description: Человекочитаемое сообщение
+        details:
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+          type: array
+          title: Details
+          description: Подробности по полям
+      type: object
+      required:
+      - code
+      - message
+      title: ErrorBody
+    ErrorDetail:
+      properties:
+        field:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Field
+          description: Поле или параметр, в котором найдена ошибка
+        message:
+          type: string
+          title: Message
+          description: Причина ошибки
+      type: object
+      required:
+      - message
+      title: ErrorDetail
+    ErrorEnvelope:
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+      type: object
+      required:
+      - error
+      title: ErrorEnvelope
+    GenreItem:
+      properties:
+        code:
+          type: string
+          title: Code
+        title:
+          type: string
+          title: Title
+      type: object
+      required:
+      - code
+      - title
+      title: GenreItem
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    LoginData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          type: string
+          title: Email
+        nickname:
+          type: string
+          title: Nickname
+        fullName:
+          type: string
+          title: Fullname
+        role:
+          type: string
+          enum:
+          - USER
+          - OPERATOR
+          - ADMIN
+          title: Role
+      type: object
+      required:
+      - id
+      - email
+      - nickname
+      - fullName
+      - role
+      title: LoginData
+    LoginRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          minLength: 1
+          title: Email
+        password:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      title: LoginRequest
+    LogoutData:
+      properties:
+        loggedOut:
+          type: boolean
+          title: Loggedout
+      type: object
+      required:
+      - loggedOut
+      title: LogoutData
+    PasswordResetData:
+      properties:
+        passwordChanged:
+          type: boolean
+          title: Passwordchanged
+      type: object
+      required:
+      - passwordChanged
+      title: PasswordResetData
+    PasswordResetRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          format: email
+          title: Email
+        newPassword:
+          type: string
+          maxLength: 128
+          minLength: 8
+          title: Newpassword
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - newPassword
+      title: PasswordResetRequest
+    ProfileData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          type: string
+          title: Email
+        nickname:
+          type: string
+          title: Nickname
+        fullName:
+          type: string
+          title: Fullname
+        role:
+          type: string
+          enum:
+          - USER
+          - OPERATOR
+          - ADMIN
+          title: Role
+        emailConfirmed:
+          type: boolean
+          title: Emailconfirmed
+      type: object
+      required:
+      - id
+      - email
+      - nickname
+      - fullName
+      - role
+      - emailConfirmed
+      title: ProfileData
+    RatingDeleteData:
+      properties:
+        animeId:
+          type: string
+          format: uuid
+          title: Animeid
+        deleted:
+          type: boolean
+          title: Deleted
+        ratingAverage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Ratingaverage
+        ratingCount:
+          type: integer
+          title: Ratingcount
+        studioRatingAverage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Studioratingaverage
+        studioRatingCount:
+          type: integer
+          title: Studioratingcount
+      type: object
+      required:
+      - animeId
+      - deleted
+      - ratingAverage
+      - ratingCount
+      - studioRatingAverage
+      - studioRatingCount
+      title: RatingDeleteData
+    RatingPutData:
+      properties:
+        animeId:
+          type: string
+          format: uuid
+          title: Animeid
+        value:
+          type: integer
+          title: Value
+        ratingAverage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Ratingaverage
+        ratingCount:
+          type: integer
+          title: Ratingcount
+        studioRatingAverage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Studioratingaverage
+        studioRatingCount:
+          type: integer
+          title: Studioratingcount
+      type: object
+      required:
+      - animeId
+      - value
+      - ratingAverage
+      - ratingCount
+      - studioRatingAverage
+      - studioRatingCount
+      title: RatingPutData
+    RatingPutRequest:
+      properties:
+        value:
+          type: integer
+          maximum: 10.0
+          minimum: 1.0
+          title: Value
+          description: Целая оценка от 1 до 10
+      additionalProperties: false
+      type: object
+      required:
+      - value
+      title: RatingPutRequest
+    RegisterData:
+      properties:
+        accountId:
+          type: string
+          format: uuid
+          title: Accountid
+        email:
+          type: string
+          title: Email
+        nickname:
+          type: string
+          title: Nickname
+      type: object
+      required:
+      - accountId
+      - email
+      - nickname
+      title: RegisterData
+    RegisterRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          format: email
+          title: Email
+          description: Email, до 320 символов
+        password:
+          type: string
+          maxLength: 128
+          minLength: 8
+          title: Password
+          description: От 8 до 128 символов, хотя бы одна буква и одна цифра
+        nickname:
+          type: string
+          maxLength: 50
+          minLength: 2
+          pattern: ^[A-Za-zА-Яа-яЁё0-9_]+$
+          title: Nickname
+          description: Уникальный никнейм, 2–50 символов
+        fullName:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Fullname
+          description: ФИО, до 200 символов
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      - nickname
+      - fullName
+      title: RegisterRequest
+    StudioCard:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        country:
+          type: string
+          title: Country
+        foundedYear:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Foundedyear
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        animeCount:
+          type: integer
+          title: Animecount
+        ratingAverage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Ratingaverage
+        ratingCount:
+          type: integer
+          title: Ratingcount
+        animeIds:
+          items:
+            type: string
+            format: uuid
+          type: array
+          title: Animeids
+      type: object
+      required:
+      - id
+      - name
+      - country
+      - foundedYear
+      - description
+      - animeCount
+      - ratingAverage
+      - ratingCount
+      - animeIds
+      title: StudioCard
+    StudioCreateRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 150
+          minLength: 1
+          title: Name
+        country:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Country
+          default: Япония
+        foundedYear:
+          anyOf:
+          - type: integer
+            maximum: 2100.0
+            minimum: 1917.0
+          - type: 'null'
+          title: Foundedyear
+        description:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Description
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: StudioCreateRequest
+    StudioListItem:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        country:
+          type: string
+          title: Country
+        foundedYear:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Foundedyear
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        animeCount:
+          type: integer
+          title: Animecount
+        ratingAverage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Ratingaverage
+        ratingCount:
+          type: integer
+          title: Ratingcount
+      type: object
+      required:
+      - id
+      - name
+      - country
+      - foundedYear
+      - description
+      - animeCount
+      - ratingAverage
+      - ratingCount
+      title: StudioListItem
+    StudioUpdateRequest:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 150
+            minLength: 1
+          - type: 'null'
+          title: Name
+        country:
+          anyOf:
+          - type: string
+            maxLength: 100
+            minLength: 1
+          - type: 'null'
+          title: Country
+        foundedYear:
+          anyOf:
+          - type: integer
+            maximum: 2100.0
+            minimum: 1917.0
+          - type: 'null'
+          title: Foundedyear
+        description:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Description
+      additionalProperties: false
+      type: object
+      title: StudioUpdateRequest
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+tags:
+- name: Авторизация
+  description: Регистрация, подтверждение email, вход, восстановление пароля и выход.
+- name: Учётная запись
+  description: Профиль текущей учётной записи.
+- name: Справочники
+  description: Жанры, типы, сезоны, статусы и возрастные рейтинги.
+- name: Аниме
+  description: Каталог, поиск, фильтрация, сортировка и CRUD аниме.
+- name: Студии
+  description: Студии анимации и вычисляемый рейтинг студий.
+- name: Оценки
+  description: Оценки Пользователей и пересчёт рейтингов.
+- name: Комментарии
+  description: Комментарии к аниме и их модерация.
+- name: Учётные записи
+  description: Администрирование Пользователей и Операторов.
+servers:
+- url: /
+  description: Текущий запущенный сервер
