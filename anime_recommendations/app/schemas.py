@@ -196,6 +196,17 @@ class DictionariesData(BaseModel):
     ageRatings: list[AgeRating]
 
 
+class HealthData(BaseModel):
+    status: Literal["ok"]
+    database: str
+    postgresVersion: str
+    accounts: int
+    anime: int
+    studios: int
+    ratings: int
+    comments: int
+
+
 class AnimeCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -365,6 +376,7 @@ ProfileEnvelope = Envelope[ProfileData]
 AccountEnvelope = Envelope[AccountData]
 AccountListEnvelope = Envelope[list[AccountData]]
 DictionariesEnvelope = Envelope[DictionariesData]
+HealthEnvelope = Envelope[HealthData]
 AnimeListEnvelope = Envelope[list[AnimeListData]]
 AnimeEnvelope = Envelope[AnimeDetailData]
 StudioListEnvelope = Envelope[list[StudioListItem]]
@@ -382,4 +394,3 @@ class _ExtraModels(BaseModel):
     error: ErrorEnvelope | None = None
     deleted: DeletedData | None = None
     commentDelete: CommentDeleteData | None = None
-

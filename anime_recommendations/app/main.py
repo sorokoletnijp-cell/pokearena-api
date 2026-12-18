@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 from typing import Any
 
+import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
@@ -12,6 +15,8 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import Settings, load_settings
+from .access import public
+from .bootstrap import ensure_database_initialized
 from .errors import ApiError, error_response
 from .middleware import (
     AccessControlMiddleware,
@@ -19,7 +24,7 @@ from .middleware import (
     RequestGuardsMiddleware,
     build_access_rules,
 )
-from .routers import account, anime, auth, catalog, comments, ratings, studios, users
+from .routers import account, anime, auth, catalog, comments, health, ratings, studios, users
 from .route_iter import iter_api_routes
 
 
@@ -60,6 +65,7 @@ TAGS_METADATA = [
     {"name": "Оценки", "description": "Оценки Пользователей и пересчёт рейтингов."},
     {"name": "Комментарии", "description": "Комментарии к аниме и их модерация."},
     {"name": "Учётные записи", "description": "Администрирование Пользователей и Операторов."},
+    {"name": "Служебные", "description": "Проверка состояния развёрнутого сервера и базы данных."},
 ]
 
 
@@ -218,6 +224,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Создаёт приложение. Фабрика позволяет тестам подменить настройки."""
 
     settings = settings or load_settings()
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        """На свежей базе хостинга создаём схему и загружает seed-данные."""
+
+        state = "existing"
+        attempts = 8
+        for attempt in range(attempts):
+            try:
+                state = await asyncio.to_thread(
+                    ensure_database_initialized, application.state.settings
+                )
+                break
+            except psycopg.OperationalError as exc:
+                logger.warning(
+                    "База данных ещё недоступна (попытка %s из %s): %s",
+                    attempt + 1,
+                    attempts,
+                    exc,
+                )
+                if attempt == attempts - 1:
+                    raise
+                await asyncio.sleep(2)
+        logger.info("Инициализация базы данных: %s", state)
+        yield
+
     app = FastAPI(
         title="Сервис рекомендаций аниме",
         version="1.0.0",
@@ -225,12 +256,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
+        lifespan=lifespan,
     )
     app.state.settings = settings
     for router in (
         auth.router,
         account.router,
         catalog.router,
+        health.router,
         anime.router,
         studios.router,
         ratings.router,
@@ -238,6 +271,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         users.router,
     ):
         app.include_router(router)
+
+    @app.get("/", include_in_schema=False)
+    @public
+    async def root() -> dict[str, str]:
+        """Короткая служебная страница для проверки доступности сервиса."""
+
+        return {
+            "name": "Сервис рекомендаций аниме",
+            "docs": "/docs",
+            "health": "/health",
+        }
 
     _install_validation_handlers(app)
     _install_openapi(app)

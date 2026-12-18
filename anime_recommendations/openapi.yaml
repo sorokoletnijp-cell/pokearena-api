@@ -586,6 +586,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /health:
+    get:
+      tags:
+      - Служебные
+      summary: Проверка состояния сервера
+      description: Проверяет доступность PostgreSQL и возвращает версию СУБД и количество записей в основных таблицах. Используется
+        для мониторинга развёрнутого стенда.
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope_HealthData_'
+        '400':
+          description: Ошибка валидации или некорректное тело запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Превышен лимит частоты запросов (TOO_MANY_REQUESTS)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Внутренняя ошибка сервера (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: База данных недоступна (DATABASE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /api/v1/anime:
     get:
       tags:
@@ -3084,6 +3123,14 @@ components:
       required:
       - data
       title: Envelope[DictionariesData]
+    Envelope_HealthData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/HealthData'
+      type: object
+      required:
+      - data
+      title: Envelope[HealthData]
     Envelope_LoginData_:
       properties:
         data:
@@ -3259,6 +3306,44 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
+    HealthData:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+        database:
+          type: string
+          title: Database
+        postgresVersion:
+          type: string
+          title: Postgresversion
+        accounts:
+          type: integer
+          title: Accounts
+        anime:
+          type: integer
+          title: Anime
+        studios:
+          type: integer
+          title: Studios
+        ratings:
+          type: integer
+          title: Ratings
+        comments:
+          type: integer
+          title: Comments
+      type: object
+      required:
+      - status
+      - database
+      - postgresVersion
+      - accounts
+      - anime
+      - studios
+      - ratings
+      - comments
+      title: HealthData
     LoginData:
       properties:
         id:
@@ -3712,6 +3797,8 @@ tags:
   description: Комментарии к аниме и их модерация.
 - name: Учётные записи
   description: Администрирование Пользователей и Операторов.
+- name: Служебные
+  description: Проверка состояния развёрнутого сервера и базы данных.
 servers:
 - url: /
   description: Текущий запущенный сервер

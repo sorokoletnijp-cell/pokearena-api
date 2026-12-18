@@ -1,6 +1,6 @@
-﻿# Сервис рекомендаций аниме
+# Сервис рекомендаций аниме
 
-Серверное ПО для лабораторной работы №4 по дисциплине «ТРПО».
+Серверное ПО для лабораторных работ №4–5 по дисциплине «ТРПО».
 Реализовано по техническому заданию «Сервис рекомендаций аниме» (вариант 6)
 на Python, FastAPI и PostgreSQL.
 
@@ -21,6 +21,8 @@
   `v_anime_ratings` и `v_studio_ratings`;
 - рейтинг аниме и студии не хранится, а вычисляется на чтение;
 - OpenAPI 3.1 в `openapi.yaml`, Swagger UI `/docs`, ReDoc `/redoc`;
+- служебные `GET /health` и `GET /` для проверки доступности на хостинге;
+- автоматическое создание схемы и загрузка учебных данных на пустой базе при старте;
 - автотесты `pytest` на отдельной базе данных.
 
 ## Структура проекта
@@ -30,6 +32,7 @@ anime_recommendations/
 ├── main.py                     точка входа (uvicorn main:app)
 ├── app/
 │   ├── main.py                 сборка приложения, обработчики ошибок, OpenAPI
+│   ├── bootstrap.py            первичная инициализация пустой облачной БД
 │   ├── config.py               настройки из .env и окружения
 │   ├── db.py                   подключение к PostgreSQL
 │   ├── middleware.py           AccessControl, RateLimit, RequestGuards
@@ -38,7 +41,7 @@ anime_recommendations/
 │   ├── schemas.py              Pydantic-модели
 │   ├── security.py             bcrypt (+ SHA-256 для длины пароля)
 │   ├── errors.py               единый формат ошибок
-│   └── routers/                auth, account, catalog, anime, studios,
+│   └── routers/                auth, account, catalog, health, anime, studios,
 │                               ratings, comments, users
 ├── db/
 │   ├── 01_create_database.sql  создание базы (psql)
@@ -48,8 +51,9 @@ anime_recommendations/
 │   ├── init_db.py              развертывание БД одной командой
 │   └── export_openapi.py       выгрузка openapi.yaml
 ├── tests/                      автотесты pytest
-├── docs/                       отчёт по ЛР4 в форматах DOCX и PDF
+├── docs/                       отчёты по ЛР4 и ЛР5 в форматах DOCX и PDF
 ├── openapi.yaml                сгенерированная спецификация
+├── .python-version             версия Python для облачной сборки
 ├── requirements.txt
 └── .env.example
 ```
@@ -115,14 +119,39 @@ python -m pytest
 Если `TEST_DATABASE_URL` не задан, используется подключение
 `postgresql://postgres:postgres@localhost:5432/anime_recommendations_test`.
 
+## Развёртывание
+
+Публичный стенд: <https://anime-recs-lr5.kad.run>
+
+- Swagger UI: <https://anime-recs-lr5.kad.run/docs>
+- Проверка состояния: <https://anime-recs-lr5.kad.run/health>
+- Доступ без VPN, HTTPS.
+
+Приложение развёрнуто на бесплатном PaaS **kad.dev** (пресет `fastapi`,
+управляемый PostgreSQL 18.6). Платформа сама устанавливает зависимости из
+`requirements.txt`, запускает `uvicorn main:app` и передаёт строку подключения
+в переменной `DATABASE_URL`; порт задаётся переменной `PORT`.
+
+На пустой облачной базе схема `anime` и учебные данные создаются автоматически
+при первом старте приложения (`app/bootstrap.py`); существующие данные не
+перезаписываются. Запрос `GET /health` возвращает версию PostgreSQL и
+количество записей в таблицах.
+
+Проект kad.dev создан в гостевом режиме: бесплатный гостевой проект
+останавливается через 72 часа. Чтобы сохранить его навсегда, владелец открывает
+персональную ссылку, полученную при публикации, входит через GitHub или Google
+и выбирает сохранение проекта за аккаунтом. Публичный адрес приложения при этом
+не меняется. Персональные ссылки публикации в репозиторий не добавляются.
+
 ## Выгрузка OpenAPI
 
 ```powershell
 python scripts/export_openapi.py
 ```
 
-Файл `openapi.yaml` содержит 29 операций, описания запросов/ответов, ошибок
-и заголовка `X-User-Id`. Он генерируется из кода и Pydantic-моделей.
+Файл `openapi.yaml` содержит 29 операций ТЗ и служебный метод `/health`,
+описания запросов/ответов, ошибок и заголовка `X-User-Id`. Он генерируется
+из кода и Pydantic-моделей.
 
 ## Бизнес-правила
 
@@ -149,8 +178,8 @@ python scripts/export_openapi.py
   JWT используется `X-User-Id` и флаг `is_logged_in`;
 - лимит частоты запросов хранится в памяти процесса (одно приложение uvicorn),
   поэтому при нескольких workers он будет отдельным для каждого процесса;
-- клиентская часть (frontend) в ЛР4 не входит в задание: результат
-  демонстрируется в Swagger UI и автотестами.
+- клиентская часть (frontend) не входит в задание: результат демонстрируется
+  в Swagger UI и автотестами.
 
 ## Репозиторий
 
